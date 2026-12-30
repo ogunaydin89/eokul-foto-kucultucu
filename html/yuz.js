@@ -8,21 +8,21 @@ function detectFace(model, gray, W, H, minSize = 30, minNeighbors = 5) {
     if (N * scale < minSize) continue;
     const S = w + 1, sum = new Int32Array(S * (h + 1)), sq = new Float64Array(S * (h + 1)), fx = W / w, fy = H / h;
     for (let y = 0; y < h; y++) {
-      const v = Math.min(Math.max((y + 0.5) * fy - 0.5, 0), H - 1), y0 = v | 0, y1 = Math.min(y0 + 1, H - 1), b = v - y0;
+      const v = Math.min(Math.max((y + 0.5) * fy - 0.5, 0), H - 1), y0 = v | 0, y1 = Math.min(y0 + 1, H - 1), b = Math.round((v - y0) * 256) / 256;
       let row = 0, rowSq = 0;
       for (let x = 0; x < w; x++) {
-        const u = Math.min(Math.max((x + 0.5) * fx - 0.5, 0), W - 1), x0 = u | 0, x1 = Math.min(x0 + 1, W - 1), a = u - x0;
+        const u = Math.min(Math.max((x + 0.5) * fx - 0.5, 0), W - 1), x0 = u | 0, x1 = Math.min(x0 + 1, W - 1), a = Math.round((u - x0) * 256) / 256;
         const p = Math.round((gray[y0 * W + x0] * (1 - a) + gray[y0 * W + x1] * a) * (1 - b) + (gray[y1 * W + x0] * (1 - a) + gray[y1 * W + x1] * a) * b);
         row += p; rowSq += p * p;
         const i = (y + 1) * S + x + 1; sum[i] = sum[i - S] + row; sq[i] = sq[i - S] + rowSq;
       }
     }
     const feats = model.f.map((f) => { const o = []; for (let i = 0; i < f.length; i += 5) { const a = f[i + 1] * S + f[i]; o.push(a, a + f[i + 2], a + f[i + 3] * S, a + f[i + 3] * S + f[i + 2], f[i + 4]); } return o; });
-    const n0 = S + 1, n1 = n0 + 22, n2 = n0 + 22 * S, n3 = n2 + 22, area = 484, step = scale > 2 ? 1 : 2;
-    for (let y = 0; y + N <= h; y += step) for (let x = 0; x + N <= w; x += step) {
+    const n0 = S + 1, n1 = n0 + 22, n2 = n0 + 22 * S, n3 = n2 + 22, area = 484, step = scale >= 2 ? 1 : 2;
+    for (let y = 0; y + N < h; y += step) for (let x = 0; x + N < w; x += step) {
       const o = y * S + x, m = sum[o + n0] - sum[o + n1] - sum[o + n2] + sum[o + n3];
       const nf = area * (sq[o + n0] - sq[o + n1] - sq[o + n2] + sq[o + n3]) - m * m, norm = nf > 0 ? 1 / Math.sqrt(nf) : 1;
-      let ok = nf <= 0 || area * norm < 0.1;
+      let ok = nf > 0 && area * norm < 0.1;
       for (let s = 0; ok && s < model.s.length; s++) {
         const t = model.s[s][1]; let total = 0;
         for (let k = 0; k < t.length; k += 4) {
@@ -31,6 +31,7 @@ function detectFace(model, gray, W, H, minSize = 30, minNeighbors = 5) {
           total += v * norm < t[k + 1] ? t[k + 2] : t[k + 3];
         }
         ok = total >= model.s[s][0];
+        if (!ok && s === 0) x += step;          // like OpenCV: nothing here at all, so the next place is skipped too
       }
       if (ok) found.push([Math.round(x * scale), Math.round(y * scale), Math.round(N * scale), Math.round(N * scale)]);
     }
