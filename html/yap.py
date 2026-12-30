@@ -17,6 +17,17 @@ for st in c.find('stages'):
         assert len(n) == 4 and len(l) == 2
         t += [int(n[2]), num(n[3]), num(l[0]), num(l[1])]
     s.append([num(st.findtext('stageThreshold')), t])
-page = read('sablon.html').replace('/*MODEL*/', json.dumps({'f': f, 's': s}, separators=(',', ':'))).replace('/*FACE*/', read('yuz.js'))
+model_notice = read('../haarcascade_frontalface_default.xml').split('<!--', 1)[1].split('-->', 1)[0].strip('\n')
+notice = f'''
+e-Okul Fotoğraf Küçültücü. Copyright (c) 2026 Ogün Aydın. MIT License.
+https://github.com/ogunaydin89/eokul-foto-kucultucu
+
+The face finder in this page follows OpenCV's CascadeClassifier (https://opencv.org, Apache License 2.0).
+Its face model is OpenCV's haarcascade_frontalface_default, with this notice:
+
+{model_notice}
+'''
+assert '--' not in notice
+page = read('sablon.html').replace('<!--NOTICE-->', '<!--' + notice + '-->').replace('/*MODEL*/', json.dumps({'f': f, 's': s}, separators=(',', ':'))).replace('/*FACE*/', read('yuz.js'))
 with open(os.path.join(here, '..', 'eOkul_Foto_Kucultucu.html'), 'w', encoding='utf-8', newline='\n') as out: out.write(page)
 print(len(f), 'features,', len(s), 'stages,', round(len(page.encode()) / 1024), 'KB')

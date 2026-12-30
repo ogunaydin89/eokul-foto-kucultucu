@@ -29,4 +29,4 @@ Akıllı Uygulama Denetimi açık bir Windows 11'de, internetten indirilmiş say
 ## Lisans
 
 Bu depodaki kod: [LICENSE](LICENSE). Pencere PyQt6 kullanır (GPL-3.0); PyQt6 içeren hazır zip bu yüzden GPL-3.0
-koşullarıyla dağıtılır. OpenCV, NumPy ve Pillow kendi lisanslarıyla gelir.
+koşullarıyla dağıtılır. OpenCV, NumPy ve Pillow kendi lisanslarıyla gelir; metinler zip'in `lisanslar` klasöründedir.

@@ -11,6 +11,7 @@ TOP = 'eOkul_Foto_Kucultucu/'
 OURS = {TOP + n: n for n in ('main.py', 'foto.py', 'LICENSE', 'haarcascade_frontalface_default.xml', 'eOkul_Foto_Kucultucu.html')}
 OURS[TOP + 'OKU_BENI.txt'] = 'paket/OKU_BENI.txt'
 OURS[TOP + 'python_runtime/Lib/site-packages/sitecustomize.py'] = 'paket/sitecustomize.py'
+OURS.update({TOP + 'lisanslar/' + n: 'paket/lisanslar/' + n for n in sorted(os.listdir(os.path.join(HERE, 'paket', 'lisanslar')))})
 
 old, new = sys.argv[1:3]
 with zipfile.ZipFile(old) as source, zipfile.ZipFile(new, 'x', zipfile.ZIP_DEFLATED) as target:
