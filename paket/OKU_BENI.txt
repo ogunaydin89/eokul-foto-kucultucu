@@ -1,0 +1,18 @@
+﻿e-Okul Fotoğraf Küçültücü
+
+1. Zip dosyasına sağ tıklayıp "Tümünü ayıkla" deyin, istediğiniz klasörü seçin.
+2. Klasördeki "eOkul Foto Kucultucu.exe" dosyasına çift tıklayın.
+
+3. Program açılmazsa aynı klasördeki "eOkul_Foto_Kucultucu.html" dosyasına çift tıklayın.
+   Aynı iş tarayıcıda yapılır; fotoğraflar İndirilenler klasörüne kaydedilir.
+
+Kurulum ve internet gerekmez. 64 bit Windows 10 ve 11'de çalışır.
+Zip'in içinden değil, ayıkladığınız klasörden açın; klasördeki diğer dosyaları silmeyin.
+
+Fotoğrafları pencereye sürükleyin. Yüz bulunur ve kutu yerleşir; gerekirse kutuyu sürükleyin
+ya da köşesinden çekin, sonra "Kaydet"e basın. Fotoğraflar masaüstündeki
+eOkul_Hazir_Fotograflar klasörüne 133x171 piksel JPG olarak kaydedilir.
+Fotoğraflar bilgisayardan dışarı çıkmaz.
+
+Kaynak kodu: https://github.com/ogunaydin89/eokul-foto-kucultucu
+Pencere PyQt6 ile yazılmıştır (GPL-3.0, Riverbank Computing); Python, OpenCV, NumPy ve Pillow içerir.

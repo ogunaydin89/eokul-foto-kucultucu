@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>e-Okul Fotoğraf Küçültücü</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: #f4f6f8; color: #1f2933; font: 16px "Segoe UI", system-ui, sans-serif; }
+main { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.left { width: 250px; display: flex; flex-direction: column; gap: 8px; }
+.right { width: 165px; display: flex; flex-direction: column; gap: 8px; }
+ul { flex: 1; margin: 0; padding: 4px; overflow: auto; list-style: none; background: white; border: 1px solid #cbd2d9; border-radius: 8px; }
+li { padding: 7px; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li.open { background: #d6e8fa; }
+button { font: inherit; color: inherit; background: white; border: 1px solid #9aa5b1; border-radius: 8px; padding: 10px; cursor: pointer; }
+button:disabled { color: #9aa5b1; border-color: #d5dbe1; cursor: default; }
+#save { background: #1f7a4d; color: white; border: none; font-weight: 600; }
+#save:disabled { background: #b7cfc2; }
+#stage { flex: 1; min-width: 0; min-height: 0; position: relative; background: #e4e8ec; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#result { width: 137px; height: 175px; border: 2px solid #cbd2d9; background: white; align-self: center; }
+.space { flex: 1; }
+@media (max-width: 700px) { body { height: auto; } main { flex-direction: column; } .left, .right { width: auto; } ul { max-height: 130px; } #stage { flex: none; height: 60vh; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="left"><button id="add">Fotoğraf Ekle</button><input id="files" type="file" accept="image/*" multiple hidden><ul id="list"></ul></div>
+  <div id="stage"><canvas id="view"></canvas></div>
+  <div class="right"><span>e-Okul'da görünecek hâli</span><canvas id="result" width="133" height="171"></canvas><div class="space"></div><button id="skip">Atla</button><button id="save">Kaydet</button></div>
+</main>
+<div id="status" role="status"></div>
+<script id="model" type="application/json">/*MODEL*/</script>
+<script>
+/*FACE*/
+</script>
+<script>
+'use strict';
+const TW = 133, TH = 171, RATIO = TW / TH, MAX_SIDE = 2400, DETECT_SIDE = 1000, MIN_BYTES = 25 * 1024, MAX_BYTES = 50 * 1024;
+const model = JSON.parse(document.getElementById('model').textContent);
+const $ = (id) => document.getElementById(id);
+const view = $('view'), list = $('list');
+let items = [], current = null, photo = null, box = null, grip = null, loads = 0;
+
+function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+
+function scaled(source, sx, sy, sw, sh, w, h) {          // halves step by step, so that small pictures stay sharp and clean
+  let c = canvasOf(sw, sh), g = c.getContext('2d');
+  g.fillStyle = 'white'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(source, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  while (c.width > w || c.height > h || c.width < w) {
+    const n = canvasOf(Math.max(w, c.width / 2), Math.max(h, c.height / 2)); g = n.getContext('2d');
+    g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, n.width, n.height);
+    const done = n.width === c.width && n.height === c.height; c = n;
+    if (done) break;
+  }
+  return c;
+}
+
+async function openPhoto(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  try { img.src = url; await img.decode(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  const s = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = canvasOf(img.naturalWidth * s, img.naturalHeight * s), g = c.getContext('2d');
+  g.fillStyle = 'white'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
+function findFace(c) {
+  const s = Math.min(1, DETECT_SIDE / Math.max(c.width, c.height)), small = scaled(c, 0, 0, c.width, c.height, Math.round(c.width * s), Math.round(c.height * s));
+  const d = small.getContext('2d').getImageData(0, 0, small.width, small.height).data, gray = new Uint8Array(small.width * small.height);
+  for (let i = 0; i < gray.length; i++) gray[i] = (d[4 * i] * 19595 + d[4 * i + 1] * 38470 + d[4 * i + 2] * 7471 + 32768) >> 16;
+  const f = detectFace(model, gray, small.width, small.height);
+  return f && f.map((v) => v / s);
+}
+
+function cropBox(W, H, face) {          // the face stays in the middle; near an edge the box gets smaller instead of moving
+  const largest = Math.min(W, H * RATIO);
+  if (!face) return { x: (W - largest) / 2, y: (H - largest / RATIO) / 2, w: largest };
+  const [fx, fy, fw, fh] = face, cx = fx + fw / 2, cy = fy + fh / 2;
+  const w = Math.min(fh * 2.5 * RATIO, largest, Math.max(2 * Math.min(cx, W - cx), fw * 1.3)), h = w / RATIO;
+  return { x: Math.min(Math.max(cx - w / 2, 0), W - w), y: Math.min(Math.max(cy - h * 0.45, 0), H - h), w };
+}
+
+function setBox(x, y, w) {
+  const most = Math.min(photo.width, photo.height * RATIO);
+  w = Math.max(Math.min(w, most), Math.min(40, most));
+  box = { x: Math.min(Math.max(x, 0), photo.width - w), y: Math.min(Math.max(y, 0), photo.height - w / RATIO), w };
+  draw();
+}
+
+function place() {
+  const W = view.clientWidth, H = view.clientHeight, s = Math.min(W / photo.width, H / photo.height);
+  return { s, x: (W - photo.width * s) / 2, y: (H - photo.height * s) / 2 };
+}
+function onScreen() { const p = place(), l = box.x * p.s + p.x, t = box.y * p.s + p.y; return { l, t, r: l + box.w * p.s, b: t + box.w / RATIO * p.s }; }
+
+function draw() {
+  const k = window.devicePixelRatio || 1, W = view.clientWidth, H = view.clientHeight, g = view.getContext('2d');
+  view.width = W * k; view.height = H * k; g.scale(k, k);
+  const r = $('result').getContext('2d');
+  if (!photo) {
+    r.clearRect(0, 0, TW, TH); g.fillStyle = '#52606d'; g.textAlign = 'center'; g.font = '16px "Segoe UI", system-ui, sans-serif';
+    g.fillText('Fotoğrafları buraya sürükleyin', W / 2, H / 2 - 12); g.fillText('ya da "Fotoğraf Ekle"ye basın', W / 2, H / 2 + 12); return;
+  }
+  const p = place(), b = onScreen(), pw = photo.width * p.s, ph = photo.height * p.s;
+  g.imageSmoothingQuality = 'high'; g.drawImage(photo, p.x, p.y, pw, ph);
+  g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.rect(p.x, p.y, pw, ph); g.rect(b.l, b.t, b.r - b.l, b.b - b.t); g.fill('evenodd');
+  g.strokeStyle = 'white'; g.lineWidth = 2; g.strokeRect(b.l, b.t, b.r - b.l, b.b - b.t);
+  g.fillStyle = '#1f7a4d';
+  for (const [x, y] of [[b.l, b.t], [b.r, b.t], [b.l, b.b], [b.r, b.b]]) { g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.stroke(); }
+  r.drawImage(finished(), 0, 0);
+}
+function finished() { return scaled(photo, box.x, box.y, box.w, box.w / RATIO, TW, TH); }
+
+function gripAt(x, y) {
+  if (!photo) return null;
+  const b = onScreen();
+  for (const right of [0, 1]) for (const bottom of [0, 1]) if (Math.abs(x - (right ? b.r : b.l)) + Math.abs(y - (bottom ? b.b : b.t)) < 26) return { right, bottom };
+  return x > b.l && x < b.r && y > b.t && y < b.b ? 'move' : null;
+}
+view.addEventListener('pointerdown', (e) => { const g = gripAt(e.offsetX, e.offsetY); if (g) { grip = { g, x: e.offsetX, y: e.offsetY, b: { ...box } }; view.setPointerCapture(e.pointerId); } });
+view.addEventListener('pointermove', (e) => {
+  if (!grip) { const g = gripAt(e.offsetX, e.offsetY); view.style.cursor = !g ? 'default' : g === 'move' ? 'move' : g.right === g.bottom ? 'nwse-resize' : 'nesw-resize'; return; }
+  const s = place().s, dx = (e.offsetX - grip.x) / s, dy = (e.offsetY - grip.y) / s, b = grip.b, h = b.w / RATIO;
+  if (grip.g === 'move') return setBox(b.x + dx, b.y + dy, b.w);
+  const { right, bottom } = grip.g;          // the opposite corner stays where it is
+  const w = Math.max(40, Math.min(b.w + Math.max(right ? dx : -dx, (bottom ? dy : -dy) * RATIO), right ? photo.width - b.x : b.x + b.w, (bottom ? photo.height - b.y : b.y + h) * RATIO));
+  setBox(right ? b.x : b.x + b.w - w, bottom ? b.y : b.y + h - w / RATIO, w);
+});
+view.addEventListener('pointerup', () => { grip = null; });
+view.addEventListener('pointercancel', () => { grip = null; });
+view.addEventListener('wheel', (e) => { if (!photo) return; e.preventDefault(); const w = box.w * (e.deltaY < 0 ? 0.95 : 1 / 0.95); setBox(box.x + (box.w - w) / 2, box.y + (box.w - w) / RATIO / 2, w); }, { passive: false });
+addEventListener('resize', draw);
+
+function showList() {
+  list.replaceChildren(...items.map((it) => { const li = document.createElement('li'); li.textContent = `${it.state} ${it.file.name}`.trim(); li.title = it.file.name; li.className = it === current ? 'open' : ''; li.onclick = () => openItem(it); return li; }));
+}
+function close(text) { photo = null; $('save').disabled = $('skip').disabled = true; $('status').textContent = text; draw(); showList(); }
+function openNext() {
+  const start = Math.max(items.indexOf(current), 0);
+  for (let i = 0; i < items.length; i++) { const it = items[(start + i) % items.length]; if (!it.state) return openItem(it); }
+  close(`Bitti. ${items.filter((i) => i.state === '✅').length} fotoğraf İndirilenler klasörüne kaydedildi.`);
+}
+async function openItem(it) {
+  const mine = ++loads; current = it; close('Yüz aranıyor...');
+  await new Promise((r) => setTimeout(r, 30));
+  let c, face;
+  try { c = await openPhoto(it.file); } catch { if (mine !== loads) return; it.state = '⚠'; close(`${it.file.name} açılamadı. JPG ya da PNG kullanın; iPhone fotoğrafıysa (HEIC) önce JPG yapın.`); $('skip').disabled = false; return; }
+  if (mine !== loads) return;
+  face = findFace(c); photo = c; const b = cropBox(c.width, c.height, face); setBox(b.x, b.y, b.w);
+  $('save').disabled = $('skip').disabled = false;
+  $('status').textContent = face ? 'Yüz bulundu. Gerekirse kutuyu sürükleyin ya da köşesinden çekin.' : 'Yüz bulunamadı. Kutuyu yüzün üstüne kendiniz getirin.';
+}
+function add(files) {
+  for (const file of files) if (file.type.startsWith('image/') || /\.(jpe?g|png|webp|bmp|heic|heif)$/i.test(file.name)) items.push({ file, state: '' });
+  showList(); if (!photo) openNext();
+}
+
+async function jpeg(c) {          // e-Okul wants more than 20 KB: aim for 25-50 KB
+  const make = async (q) => new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', q))).arrayBuffer());
+  let q = 1, d = await make(q);
+  while (d.length > MAX_BYTES && q > 0.1) d = await make(q -= 0.05);
+  if (d.length < MIN_BYTES) {
+    const n = MIN_BYTES - d.length + 1024, seg = new Uint8Array(n + 10).fill(65);          // an empty information block fills it up
+    seg.set([0xff, 0xe1, (n + 8) >> 8, (n + 8) & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+    const at = d[2] === 0xff && d[3] === 0xe0 ? 4 + d[4] * 256 + d[5] : 2, out = new Uint8Array(d.length + seg.length);
+    out.set(d.subarray(0, at)); out.set(seg, at); out.set(d.subarray(at), at + seg.length); d = out;
+  }
+  return d;
+}
+$('save').onclick = async () => {
+  if (!photo) return;
+  const it = current, mine = loads; $('save').disabled = true;
+  const data = await jpeg(finished()), a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' })); a.download = it.file.name.replace(/\.[^.]*$/, '') + '_eOkul.jpg'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  it.state = '✅'; if (mine === loads) openNext(); else showList();
+};
+$('skip').onclick = () => { if (!current.state) current.state = '⏭'; openNext(); };
+$('add').onclick = () => $('files').click();
+$('files').onchange = (e) => { add([...e.target.files]); e.target.value = ''; };
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); add([...e.dataTransfer.files]); });
+addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && !$('save').disabled) $('save').click(); });
+close('Fotoğraf bekleniyor. Fotoğraflar bilgisayardan dışarı çıkmaz.');
+</script>
+</body>
+</html>
