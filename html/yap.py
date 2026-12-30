@@ -26,6 +26,10 @@ The face finder in this page follows OpenCV's CascadeClassifier (https://opencv.
 Its face model is OpenCV's haarcascade_frontalface_default, with this notice:
 
 {model_notice}
+
+The license of OpenCV:
+
+{read('../paket/lisanslar/OpenCV_Apache-2.0.txt').strip()}
 '''
 assert '--' not in notice
 page = read('sablon.html').replace('<!--NOTICE-->', '<!--' + notice + '-->').replace('/*MODEL*/', json.dumps({'f': f, 's': s}, separators=(',', ':'))).replace('/*FACE*/', read('yuz.js'))

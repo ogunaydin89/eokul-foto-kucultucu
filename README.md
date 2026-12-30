@@ -28,5 +28,9 @@ Akıllı Uygulama Denetimi açık bir Windows 11'de, internetten indirilmiş say
 
 ## Lisans
 
-Bu depodaki kod: [LICENSE](LICENSE). Pencere PyQt6 kullanır (GPL-3.0); PyQt6 içeren hazır zip bu yüzden GPL-3.0
-koşullarıyla dağıtılır. OpenCV, NumPy ve Pillow kendi lisanslarıyla gelir; metinler zip'in `lisanslar` klasöründedir.
+Bu depodaki kod MIT lisanslıdır: [LICENSE](LICENSE). İki parça OpenCV'den gelir ve kendi bildirimini dosyanın başında
+taşır: `haarcascade_frontalface_default.xml` ve `html/yuz.js` (OpenCV yüz bulucusunun JavaScript uyarlaması).
+OpenCV'nin lisansı Apache-2.0'dır; metni `paket/lisanslar` klasöründedir.
+
+Pencere PyQt6 kullanır (GPL-3.0); PyQt6 içeren hazır zip bu yüzden GPL-3.0 koşullarıyla dağıtılır. Zip'teki parçaların
+lisans metinleri `lisanslar` klasöründedir.
